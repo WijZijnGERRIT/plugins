@@ -3,7 +3,7 @@
 // @namespace    https://gesp.zn-man.nl/
 // @updateURL    https://github.com/WijZijnGERRIT/plugins/raw/refs/heads/tribe/tribecrmtools.user.js
 // @downloadURL  https://github.com/WijZijnGERRIT/plugins/raw/refs/heads/tribe/tribecrmtools.user.js
-// @version      2026.11.27.1
+// @version      2026.12.09.1
 // @description  Dankzij deze plugin zijn er diverse tools om Tribe een beetje beter te maken. De instellingen en keuzes voor deze tools worden alleen opgeslagen in deze browser sessie en worden niet bewaard in Tribe.
 // @author       Daniel
 // @match        https://app.tribecrm.nl/*
@@ -19,6 +19,13 @@
     const self = {};
     self.changelog = `
 Changelog:
+
+versie 2026.12.09.1
+- maximale hoogte van keuzelijst aangepast van 40% naar 50% zodat er meer waarden zichtbaar zijn
+- verbetering voor pagina titel weergave bij configuratie pagina's
+
+versie 2026.12.01.1
+- sluiten van bekende mededelingen aangepast
 
 versie 2026.11.27.1
 - aanpassing van max-width om dit weer werkend te krijgen 17. Maak de breedte passend voor de weergave keuzelijst
@@ -657,6 +664,54 @@ div.popupmessage.tribetoolsdisplay {
             self.observer.connect();
         };
 
+        const removeKnownMessages = () => {
+            let message = document.body.querySelector('.MuiAlert-message')?.innerText || document.body.querySelector('#pendo-base')?.innerText;
+            let closebutton = document.body.querySelector('.MuiAlert-message')?.parentElement?.querySelector("[data-testid=CloseIcon]")?.closest('button') || document.body.querySelector("#pendo-base button._pendo-close-guide");
+            if (!message || !closebutton) return;
+            if (self.settings.bekendemededelingen.includes(message)) {
+                // apply changes
+                console.log(GM_info.script.name + " - click sluit deze bekende mededeling:",message,closebutton);
+                closebutton.click();
+                return;
+            }
+            if (closebutton.closest('div')?.querySelector('.autoclose') || closebutton.nextSibling?.classList.contains('autoclose')) return;
+
+            // voeg een checkbox toe voor permanent automatisch sluiten
+            const checboxarea = document.createElement('div');
+            checboxarea.className = 'autoclose';
+            checboxarea.append('Niet meer tonen');
+            checboxarea.title = 'Deze mededeling altijd automatisch sluiten';
+
+            let checkboxchecked = false;
+            // voeg een checkbox toe voor permanent automatisch sluiten
+            self.settings.autoclosethismessage = false;
+            checboxarea.appendChild(self.addCheckbox('autoclosethismessage', e => {
+                e.stopPropagation();
+                checkboxchecked = e.target.checked;
+            }));
+
+            if (document.body.querySelector("#pendo-base button._pendo-close-guide")) {
+                closebutton.parentElement.insertBefore(checboxarea, closebutton.nextSibling)
+            } else {
+                closebutton.closest('div').appendChild(checboxarea);
+            }
+
+            closebutton.addEventListener('click',e => {
+                let index = self.settings.bekendemededelingen.indexOf(message);
+                if (checkboxchecked && index == -1) {
+                    self.settings.bekendemededelingen.push(message);
+                    self.utils.storeSettings();
+                    console.log(GM_info.script.name + " - Auto sluit (voortaan) deze bekende mededeling:",message);
+                } else if (checkboxchecked && index != -1) {
+                    self.settings.bekendemededelingen.splice(index,1);
+                    self.utils.storeSettings();
+                }
+            });
+
+            // restart monitoring
+            self.observer.connect();
+        };
+
         const removeKnownInfo = () => {
             let message = document.body.querySelector('.MuiAlert-message')?.innerText;
             let closebutton = document.body.querySelector('.MuiAlert-message')?.parentElement?.querySelector("[data-testid=CloseIcon]")?.closest('button');
@@ -670,21 +725,28 @@ div.popupmessage.tribetoolsdisplay {
                     self.observer.disconnect();
 
                     // voeg een checkbox toe voor permanent automatisch sluiten
-                    let checkbox = closebutton.closest('div').appendChild(document.createElement('input'));
-                    checkbox.type = 'checkbox';
-                    checkbox.className = 'autoclose';
-                    checkbox.title = 'Deze mededeling altijd automatisch sluiten';
-                    checkbox.addEventListener('click', e => {
+                    const checboxarea = document.createElement('div');
+                    checboxarea.className = 'autoclose';
+                    checboxarea.append('Niet meer tonen');
+                    checboxarea.title = 'Deze mededeling altijd automatisch sluiten';
+
+                    let checkboxchecked = false;
+                    // voeg een checkbox toe voor permanent automatisch sluiten
+                    self.settings.autoclosethismessage = false;
+                    checboxarea.appendChild(self.addCheckbox('autoclosethismessage', e => {
                         e.stopPropagation();
-                    });
+                        checkboxchecked = e.target.checked;
+                    }));
+
+                    closebutton.closest('div').appendChild(checboxarea);
 
                     closebutton.addEventListener('click',e => {
                         let index = self.settings.bekendemededelingen.indexOf(message);
-                        if (checkbox.checked && index == -1) {
+                        if (checkboxchecked && index == -1) {
                             self.settings.bekendemededelingen.push(message);
                             self.utils.storeSettings();
                             console.log(GM_info.script.name + " - Auto sluit (voortaan) deze bekende mededeling:",message);
-                        } else if (checkbox.checked && index != -1) {
+                        } else if (checkboxchecked && index != -1) {
                             self.settings.bekendemededelingen.splice(index,1);
                             self.utils.storeSettings();
                         }
@@ -712,25 +774,27 @@ div.popupmessage.tribetoolsdisplay {
                 // stop monitoring
                 self.observer.disconnect();
 
-                // voeg een checkbox toe voor permanent automatisch sluiten
-                let checkbox = document.createElement('input');
-                checkbox.type = 'checkbox';
-                checkbox.className = 'autoclose';
-                checkbox.title = 'Deze mededeling altijd automatisch sluiten';
-                checkbox.style.position = 'absolute';
-                checkbox.style.right = '10px';
-                checkbox.addEventListener('click', e => {
-                    e.stopPropagation();
-                });
+                const checboxarea = document.createElement('div');
+                checboxarea.className = 'autoclose';
+                checboxarea.append('Niet meer tonen');
+                checboxarea.title = 'Deze mededeling altijd automatisch sluiten';
 
-                closebutton.parentElement.insertBefore(checkbox, closebutton.nextSibling)
+                let checkboxchecked = false;
+                // voeg een checkbox toe voor permanent automatisch sluiten
+                self.settings.autoclosethismessage = false;
+                checboxarea.appendChild(self.addCheckbox('autoclosethismessage', e => {
+                    e.stopPropagation();
+                    checkboxchecked = e.target.checked;
+                }));
+
+                closebutton.parentElement.insertBefore(checboxarea, closebutton.nextSibling)
                 closebutton.addEventListener('click', e => {
                     let index = self.settings.bekendemededelingen.indexOf(message);
-                    if (checkbox.checked && index == -1) {
+                    if (checkboxchecked && index == -1) {
                         self.settings.bekendemededelingen.push(message);
                         self.utils.storeSettings();
                         console.log(GM_info.script.name + " - Auto sluit (voortaan) deze bekende mededeling:",message);
-                    } else if (checkbox.checked && index != -1) {
+                    } else if (checkboxchecked && index != -1) {
                         self.settings.bekendemededelingen.splice(index,1);
                         self.utils.storeSettings();
                     }
@@ -752,8 +816,9 @@ div.popupmessage.tribetoolsdisplay {
 
         if (self.settings.enableautoclosemessages) {
             addInfoButton();
-            removeKnownInfo();
-            removeKnownFooter();
+            //removeKnownInfo();
+            //removeKnownFooter();
+            removeKnownMessages();
         } else {
             removeInfoButton();
         }
@@ -1016,6 +1081,7 @@ div.popupmessage.tribetoolsdisplay {
                 asset?.querySelector('.MuiBox-root.css-0')?.innerText.replace(/\u200B/,'') ||
                 document.body.querySelector('h4 span[data-test-label^=Configuration]')?.textContent.replace(/\u200B/,'') ||
                 document.body.querySelector('.MuiCard-root h6')?.innerText.replace(/\u200B/,'') ||
+                document.body.querySelector('div[data-test-id] > div.MuiStack-root > p.MuiTypography-body1 > span[data-test-label]')?.innerText.replace(/\u200B/,'') ||
                 restoretitle;
             if (newtitle != document.title) {
                 self.observer.disconnect();
@@ -1384,6 +1450,19 @@ span.outercheckbox .Mui-checked + .MuiSwitch-track {
 }
 .tribetoolshiderow {
     display: none !important;
+}
+.popupmessage.tribetoolsdisplay .popupmessage-window {
+    background-color: #f3faf8;
+}
+div.autoclose {
+    position: absolute;
+    right: 10px;
+    border-radius: 10px;
+    padding-left: 10px;
+    background-color: #f3faf8;
+}
+div.MuiPopper-root.MuiAutocomplete-popper[role="presentation"][data-popper-placement] > div.MuiPaper-elevation > ul { /* data-popper */
+    max-height: 50vh !important;
 }
 `;
         self.observer.disconnect();
@@ -2943,6 +3022,35 @@ div.tribetoolsuserstable > table > tbody > tr:has(td:nth-of-type(${blockedcolumn
         }
     };
 
+    self.detectFormatting = () => {
+        /*
+<div role="presentation" class="MuiPopper-root MuiAutocomplete-popper css-11ryu39" style="position: absolute; inset: 0px auto auto 0px; width: 124px; --tribe-selectbox-anchor-width: 124px; margin: 0px; transform: translate(230px, 567px);" data-popper-placement="bottom">
+	<div class="MuiPaper-root MuiPaper-elevation MuiPaper-rounded MuiPaper-elevation0 MuiAutocomplete-paper css-14ri543">
+		<ul class="MuiAutocomplete-listbox css-1553ie" role="listbox" id="mui-49-listbox" aria-labelledby="mui-49-label">
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-0" data-option-index="0" aria-disabled="false" aria-selected="false">Is gelijk aan</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-1" data-option-index="1" aria-disabled="false" aria-selected="false">is niet gelijk aan</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-2" data-option-index="2" aria-disabled="false" aria-selected="false">is gedefinieerd en niet gelijk aan</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-3" data-option-index="3" aria-disabled="false" aria-selected="false">is gedefinieerd</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-4" data-option-index="4" aria-disabled="false" aria-selected="false">is niet gedefinieerd</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-5" data-option-index="5" aria-disabled="false" aria-selected="false">kleiner dan</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-6" data-option-index="6" aria-disabled="false" aria-selected="false">kleiner of gelijk aan</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-7" data-option-index="7" aria-disabled="false" aria-selected="false">groter dan</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-8" data-option-index="8" aria-disabled="false" aria-selected="false">groter of gelijk aan</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-9" data-option-index="9" aria-disabled="false" aria-selected="false">bevat</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-10" data-option-index="10" aria-disabled="false" aria-selected="false">bevat niet</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-11" data-option-index="11" aria-disabled="false" aria-selected="false">in</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i Mui-focused" tabindex="-1" role="option" id="mui-49-option-12" data-option-index="12" aria-disabled="false" aria-selected="true">start met</li>
+			<li class="MuiAutocomplete-option MuiBox-root css-1ig9c8i" tabindex="-1" role="option" id="mui-49-option-13" data-option-index="13" aria-disabled="false" aria-selected="false">eindigt met</li>
+		</ul>
+	</div>
+</div>
+*/
+        const datapopper = document.body.querySelector('div.MuiPopper-root.MuiAutocomplete-popper[role="presentation"][data-popper-placement]');
+        if (datapopper) {
+            // console.log(datapopper.outerHTML);
+        }
+    };
+
     self.applyPluginVersion = () => {
         let menuitems = document.body.querySelectorAll('ul[role=menu]');
         if (menuitems.length < 3) return;
@@ -3146,6 +3254,9 @@ div.tribetoolsuserstable > table > tbody > tr:has(td:nth-of-type(${blockedcolumn
             short: 'Niet storen',
             apply: self.applyDoNotDisturb
         },
+        detectformatting: {
+            apply: self.detectFormatting
+        }
     };
 
     self.utils.applyChanges = () => {
